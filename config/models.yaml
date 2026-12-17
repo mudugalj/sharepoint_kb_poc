@@ -1,0 +1,37 @@
+# Model choice per job. Change models here, never in code.
+tagger:
+  model: claude-sonnet-5-5
+  effort: low          # tagging is classification: low effort is enough
+  max_tokens: 4000
+planner:
+  model: claude-sonnet-5-5
+  effort: medium       # structured output returns no thinking blocks; the plan's own "reasoning" field is streamed instead
+  max_tokens: 16000
+answerer:
+  model: claude-sonnet-5-5
+  effort: medium       # faster first words; answers are grounded extraction, high adds thinking time
+  max_tokens: 32000
+judge:                 # scores each answer (completeness, relevancy, groundedness); cheap model
+  model: claude-haiku-5-5
+  effort: low
+  max_tokens: 3000
+  fallbacks: false     # Haiku 5.5 has no server-side fallback
+  enabled: true
+prescanner:
+  model: claude-sonnet-5-5
+  effort: medium       # Structural analysis runs per bounded content segment.
+  max_tokens: 5000
+sqlwriter:
+  model: claude-sonnet-5-5
+  effort: medium       # Generates read-only SQL from column names and the user's question.
+  max_tokens: 3000
+# Server-side fallback when a request is declined by a safety classifier
+# (beta server-side-fallback-2026-07-01, fallbacks: "default").
+use_fallbacks: true
+max_concurrent_requests: 2
+# USD per million tokens, for the cost log.
+pricing:
+  claude-sonnet-5-5: {input: 2.00, output: 10.00, cache_read: 0.10, cache_write: 2.50}
+  claude-sonnet-5:   {input: 2.00, output: 10.00, cache_read: 0.20, cache_write: 2.50}
+  claude-opus-5-5:   {input: 4.00, output: 20.00, cache_read: 0.20, cache_write: 5.00}
+  claude-haiku-5-5:  {input: 0.10, output: 0.50,  cache_read: 0.01, cache_write: 0.125}

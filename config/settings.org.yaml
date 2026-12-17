@@ -1,0 +1,28 @@
+# Org profile: start the app with KB_PROFILE=org (see README). Only these keys override config/settings.yaml.
+# Fill in the four YOUR... values on the org machine.
+
+source:
+  mode: local_folder
+  # The SharePoint library folder synced to this machine by the OneDrive client ("DriveX").
+  # Windows example:  X:/RegReporting - Documents/KB      macOS example: ~/Library/CloudStorage/OneDrive-SharedLibraries-YOURORG/RegReporting - Documents/KB
+  root: "X:/YOUR SYNCED LIBRARY FOLDER"
+
+db_path: data/kb_org.sqlite     # separate database from the local pilot
+reports_dir: reports/org
+
+remote:
+  mode: sharepoint
+  sync_on_start: true
+  poll_minutes: 10
+
+sharepoint:
+  site_url: https://YOURORG.sharepoint.com/sites/YOURSITE
+  library: Documents
+  folder: KB                    # the folder inside the library that source.root points at ("" = library root)
+  tenant: YOURORG.onmicrosoft.com
+  scopes: [Sites.ReadWrite.All, User.Read]
+  create_columns: false         # true needs Sites.Manage.All; otherwise ask the site owner to create the KB_* columns (README)
+  download_missing: false
+
+tagging:
+  relevance_policy: strict      # less is better: Y only for primary sources with unique knowledge; flip KB_Relevant later and rescan

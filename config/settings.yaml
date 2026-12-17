@@ -1,0 +1,101 @@
+source:
+  mode: local_folder          # local_folder now; onedrive / sharepoint via Microsoft Graph later
+  root: sample_docs           # local mirror of OneDrive "KB Pilot"
+structured_data:
+  folder: structured_data     # relative to source.root; only indexed tabular files here qualify for optional Ask SQL
+  schema_file: config/structured_data.yaml  # table descriptions, keys, and approved join paths for Text2SQL
+remote:                       # where metadata is synced and changes are polled
+  mode: none                  # none = local only | onedrive = personal OneDrive | sharepoint = org SharePoint library
+  sync_on_start: true         # poll the remote for changes when the app starts
+  poll_minutes: 5             # then every N minutes while the app runs (0 = only on start, Scan and "Sync now")
+  token_cache: ~/.kb/msal_cache.json   # sign-in token, outside the repo, owner-only permissions
+  removed_dir: data/removed   # (onedrive) local copies of files deleted remotely are moved here, never deleted
+onedrive:                     # personal OneDrive: files are downloaded into source.root, metadata goes to each file's Description
+  root_folder: KB Pilot
+  authority: https://login.microsoftonline.com/consumers
+  scopes: [Files.ReadWrite, User.Read]
+  description_max_chars: 1000
+sharepoint:                   # org: source.root is the synced library folder (e.g. DriveX); metadata goes to KB_* library columns
+  site_url: https://YOURORG.sharepoint.com/sites/YOURSITE
+  library: Documents          # document library name as shown in SharePoint
+  folder: ""                  # folder inside the library that source.root points at ("" = library root)
+  tenant: organizations       # your tenant id or domain (yourorg.onmicrosoft.com)
+  scopes: [Sites.ReadWrite.All, User.Read]   # add Sites.Manage.All if the app should create the KB columns
+  create_columns: true        # create missing KB_* columns (needs Sites.Manage.All); false = site owner creates them
+  download_missing: false     # true = download files that are not on this device yet (cloud-only); false = skip and report
+db_path: data/kb.sqlite
+reports_dir: reports
+scan_log_dir: logs/scans
+graphify:
+  enabled: true               # local-only code AST lineage plus question-to-evidence graphs
+  output_dir: data/graphify   # graph artifacts and Graphify AST cache; must remain outside source.root
+  max_workers: 2               # bound Graphify's parallel AST workers
+scan:
+  max_file_mb: 200
+  workers: 4                  # parallel Claude tagging calls
+  skip_dirs: [.venv, venv, __pycache__, node_modules, .git, models, .ipynb_checkpoints]
+  skip_extensions: [.pyc, .bin, .safetensors, .gguf, .pt, .pth, .onnx, .ckpt, .zip, .tar, .gz, .7z, .rar, .exe, .dll, .so, .dylib, .lnk, .tmp]
+  binary_extensions: [.png, .jpg, .jpeg, .gif, .bmp, .tif, .tiff, .svg, .mp4, .mov, .mp3, .wav, .ico]
+  # Path patterns (regex, case-insensitive) that mark an old snapshot or version.
+  superseded_patterns:
+    - '(^|/)history/'
+    - '(^|/)archive[sd]?/'
+    - '(^|/)old/'
+    - '(^|/)backup/'
+    - '\(old\)'
+    - '(^|/)\d{8}[-_]\d{6}/'
+  # File-name patterns of copies (regex, case-insensitive).
+  copy_name_patterns:
+    - '^copy of '
+    - ' - copy(\.| \()'
+    - ' \(\d+\)\.[a-z0-9]+$'
+
+extract:
+  chunk_chars: 1400           # target chunk size for prose
+  chunk_overlap_chars: 200
+  table_rows_per_chunk: 2     # rows per chunk for csv / xlsx / jsonl (row-level precision)
+  max_rows_per_table: 25000   # rows indexed per sheet / csv; the rest are profiled only
+  max_cell_chars: 400
+  max_chunks_per_file: 30000  # covers large text files and multiple 25k-row tables before flagging a cap
+  max_pdf_pages: 500          # process at most this many pages per PDF; truncation is flagged and reported
+  tag_sample_chars: 14000     # text sent to the tagger, sampled from every section
+
+tagging:
+  use_llm: auto               # auto = use Claude when ANTHROPIC_API_KEY is set; false = rules only
+  relevance_policy: balanced  # balanced | strict ("less is better": Y only for primary sources with unique knowledge)
+  review_threshold: 0.70
+  prompt_version: 4
+
+identifiers:
+  # Columns whose values become exact-match identifiers (learnt from the data itself).
+  lexicon_columns:
+    report: [report, left_report, right_report, report_code, form, return]
+  max_lexicon_value_len: 20
+  # Regex identifiers found anywhere in text.
+  patterns:
+    validation_rule: '\bBU_\d{4}\b'
+    standard_tag: '\b(?:P|C|L|CCY|G|M)-[A-Z0-9]+(?:-[A-Z0-9]+)+\b'
+    ticket_code: '\b(?:REQ|NFR|BR|FR|IA|INC|ADR|CR|RISK|TC|UAT|DEF|CHG)-\d{2,5}(?:-\d{2,5})?\b'
+    regulation: '\bMAS\s?(?:Notice\s)?\d{3,4}\b'
+    xsd_code: '\bBk_[A-Za-z]+(?:_[A-Za-z0-9]+)*\b'
+  max_file_identifiers: 15
+  related_max_reports: 4      # link files that focus on <= this many report codes
+
+answers:
+  reuse_instant_score: 0.75   # liked answer offered at once, no Claude call (same codes + this much word overlap)
+  reuse_shortlist_score: 0.35 # above this, Claude's planner decides whether it is the same question
+retrieval:
+  candidates_per_query: 150
+  answer_chunks: 20
+  max_chunks_per_file: 4
+  near_dup_jaccard: 0.85
+  boost_identifier: 0.6
+  boost_candidate_file: 0.4
+  boost_domain: 0.15
+  boost_authoritative: 0.15
+
+rules:
+  # Path / name hints used by the rule tagger (and as hints to Claude).
+  external_path_hints: [mas_docs, regulator, regulatory_docs, vendor, external, standards]
+  generated_path_hints: [outputs, output, generated, exports, export, populated]
+  noise_name_words: [lunch, poll, personal, expense, offsite, photo, birthday, party, holiday, random]

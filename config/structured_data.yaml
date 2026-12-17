@@ -1,0 +1,80 @@
+datasets:
+  - file: mas610_report_catalog.csv
+    table: report_catalog
+    description: Synthetic report/cell catalog with frequency, product, counterparty and illustrative GL ranges.
+    notice: Synthetic Knowledge Compass demonstration only; not official MAS 610 definitions, instructions, mappings, or guidance.
+    grain: One row per synthetic report code and report cell.
+    primary_key: [report_code, report_cell]
+    columns:
+      report_code: Synthetic report identifier.
+      report_name: Synthetic report label.
+      report_cell: Synthetic report cell identifier.
+      reporting_frequency: Illustrative frequency label.
+      product_code: Foreign key to product_counterparty.
+      counterparty_group: Counterparty grouping key.
+      country_code: Country dimension key.
+      gl_account_from: Synthetic inclusive lower account-range bound.
+      gl_account_to: Synthetic inclusive upper account-range bound.
+      synthetic_status: Warning that the row is fabricated for demonstration.
+
+  - file: product_counterparty_dimensions.csv
+    table: product_counterparty
+    description: Synthetic product, counterparty segment, country and currency dimensions.
+    notice: Synthetic Knowledge Compass demonstration only; not official MAS 610 definitions, instructions, mappings, or guidance.
+    grain: One row per product, counterparty group and country combination.
+    primary_key: [product_code, counterparty_group, country_code]
+    columns:
+      product_code: Synthetic product key.
+      product_name: Synthetic product label.
+      product_family: Broad synthetic product family.
+      product_category: Synthetic product category.
+      counterparty_group: Counterparty grouping key.
+      counterparty_segment: Synthetic counterparty segment.
+      country_code: Country dimension key.
+      country_name: Country label.
+      currency_code: Currency code.
+      synthetic_status: Warning that the row is fabricated for demonstration.
+
+  - file: mas610_lineage_etl.csv
+    table: report_lineage_etl
+    description: Synthetic source-to-report lineage and ordered ETL steps.
+    notice: Synthetic Knowledge Compass demonstration only; not official MAS 610 definitions, instructions, mappings, or guidance.
+    grain: One row per report-cell lineage and transformation step.
+    primary_key: [lineage_id, step_order]
+    columns:
+      lineage_id: Groups ordered steps for one report-cell lineage.
+      report_code: Foreign key to report_catalog.
+      report_cell: Foreign key to report_catalog.
+      product_code: Foreign key to product_counterparty.
+      step_order: Order of the ETL operation.
+      step_name: Short label for the transformation.
+      source_system: Synthetic source-system name.
+      input_table: Source or intermediate input table.
+      input_column: Source field read by the step.
+      source_filter: Illustrative filter expression.
+      join_rule: Join key or rule used at this step.
+      transformation: Plain-language transformation summary.
+      target_table: Output or intermediate target table.
+      target_column: Output field or report cell.
+      aggregation: Illustrative aggregation expression, when applicable.
+      synthetic_status: Warning that the row is fabricated for demonstration.
+
+joins:
+  - name: report cell to product and counterparty dimensions
+    tables: [report_catalog, product_counterparty]
+    cardinality: many-to-one
+    "on":
+      - [product_code, product_code]
+      - [counterparty_group, counterparty_group]
+      - [country_code, country_code]
+  - name: lineage to report cell
+    tables: [report_lineage_etl, report_catalog]
+    cardinality: many-to-one
+    "on":
+      - [report_code, report_code]
+      - [report_cell, report_cell]
+  - name: lineage to product and counterparty dimensions
+    tables: [report_lineage_etl, product_counterparty]
+    cardinality: many-to-one
+    "on":
+      - [product_code, product_code]

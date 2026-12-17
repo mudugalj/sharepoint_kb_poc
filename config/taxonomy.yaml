@@ -1,0 +1,92 @@
+# KB taxonomy. Business owners can edit this file; the tagger prompt and the
+# structured-output enums are generated from it on every run.
+
+domains:
+  Architecture: "Solution, enterprise and reference architecture; design decisions (ADR); patterns; target state. Cross-cutting design of several components."
+  Business: "Requirements, processes, capabilities, business rules, glossaries, taxonomies, functional specs. What the business needs, not how it is built."
+  Application: "One named application: features, configuration, integrations, user guides."
+  Data: "Data models, dictionaries, lineage, data-quality rules, datasets, reports. Any file whose main content is a table of records or a schema."
+  Technology: "Technical detail below architecture: code-level design, APIs, XML schemas, tooling, standards."
+  Infrastructure: "Hosting, network, cloud, servers, environments, DR, capacity."
+  Security: "Security architecture, controls, IAM, access matrices, threat models, risk assessments."
+  Operations: "Running the service: runbooks, SOPs, monitoring, incidents, support models."
+  Governance: "Policies, regulations and notices, board/steering decisions, compliance, audit, RACI."
+
+doc_types:
+  - Regulation / Notice
+  - Reporting Form
+  - Guideline
+  - FAQ
+  - XML Schema
+  - Sample XML
+  - Validation Rules
+  - Functional Spec
+  - Data Mapping
+  - Data Dictionary
+  - Data Lineage
+  - Dataset
+  - Report Output
+  - Reference Data
+  - Taxonomy
+  - Glossary
+  - Test Plan
+  - Test Results
+  - Change Log
+  - BRD
+  - Solution Architecture
+  - ADR
+  - API Spec
+  - Environment Matrix
+  - DR Plan
+  - Access Matrix
+  - Threat Model
+  - Runbook
+  - Incident Report
+  - Policy
+  - Audit Report
+  - Meeting Minutes
+  - Status Report
+  - RACI
+  - User Guide
+  - README
+  - Source Code
+  - Template
+  - Other
+
+origins:
+  external_authoritative: "Original from a regulator, standard body or vendor (notice, form, schema, FAQ)."
+  internal_authored: "Written by the organisation's own people (BRD, design, runbook, policy)."
+  generated_output: "Produced by a tool or pipeline (specs, populated values, reference extracts, test results)."
+  source_code: "Program source or scripts."
+  superseded: "Old snapshot or older version of another file."
+
+projects:
+  "MAS 610 Regulatory Reporting":
+    synonyms: ["mas610", "mas 610", "mas_610", "notice 610", "reg reporting programme", "reghub mas610", "mas610_doc_workbench"]
+  "RegHub Platform":
+    synonyms: ["reghub"]
+
+topics:
+  - statement of financial position
+  - assets
+  - liabilities
+  - xml submission
+  - xsd validation
+  - validation rules
+  - data lineage
+  - general ledger mapping
+  - cell mapping
+  - month-end submission
+  - reporting calendar
+  - access control
+  - disaster recovery
+  - incident management
+  - data governance
+  - audit findings
+  - test plan
+  - change management
+  - glossary
+  - counterparty classification
+  - product classification
+  - currency
+  - residency

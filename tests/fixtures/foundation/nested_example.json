@@ -1,0 +1,21 @@
+{
+  "report": "R-100",
+  "period": "2025-Q4",
+  "submissions": [
+    {
+      "entity": "North",
+      "frequency": "Quarterly",
+      "amount": 1250,
+      "checks": [
+        {"rule": "R1", "passed": true},
+        {"rule": "R2", "passed": false}
+      ]
+    },
+    {
+      "entity": "South",
+      "frequency": "Monthly",
+      "amount": 900,
+      "checks": []
+    }
+  ]
+}

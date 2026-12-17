@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knowledge Compass</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">Knowledge Compass <span class="sub">Navigate project knowledge</span></div>
+  <nav id="tabs">
+    <button data-tab="ask" class="active">Ask</button>
+    <button data-tab="search">Search passages</button>
+    <button data-tab="browse">Browse files</button>
+    <button data-tab="index">Index</button>
+    <button data-tab="usage">Usage</button>
+    <button data-tab="scan">Scan</button>
+    <button data-tab="guide">Guide</button>
+  </nav>
+  <button id="themeToggle" class="theme-toggle" type="button" aria-label="Switch to dark theme" aria-pressed="false">☾ Dark</button>
+  <div id="statusPill" class="pill">…</div>
+</header>
+
+<main>
+  <!-- ASK -->
+  <section id="tab-ask" class="tab active">
+    <div class="ask-box card">
+      <textarea id="question" rows="3" aria-label="Question" placeholder="Ask about your knowledge base, e.g. Where does report cell B1-C08 get its value?"></textarea>
+      <div id="questionSuggestions" class="question-suggestions hidden" role="listbox" aria-label="Suggested questions"></div>
+      <details class="structured-query-control">
+        <summary>Need to count or trace structured data? (optional)</summary>
+        <label class="small"><input id="includeStructuredData" type="checkbox">
+          Use selected data files for this question.</label>
+        <div id="structuredDataPicker" class="hidden">
+          <div class="field-help">Use this for counts, product/report mappings, or source-to-report lineage in CSV/Excel files. Only scanned files in the query-ready folder are listed. Choose the files that matter; Compass uses their column definitions and approved join rules, not other files. If you choose none, your question continues through normal document and code search. The bundled MAS 610 examples are synthetic, not official guidance. After plan approval, the answer combines the query result with cited knowledge-base passages.</div>
+          <select id="structuredDataFiles" multiple size="4" aria-label="Select structured CSV or Excel files"></select>
+          <div id="structuredDataStatus" class="muted small" role="status">Turn this on to see the ready structured-data files.</div>
+        </div>
+      </details>
+      <div class="row">
+        <span class="hint">Review the question plan and optional graph before approval. The answer streams with citations; use the links below it to open Trace, Sources or Metrics.</span>
+        <div class="ask-actions">
+          <button id="clearAskBtn" type="button" aria-label="Clear the current question and answer">Clear</button>
+          <button id="planBtn" class="primary">Create plan</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="noticeBox"></div>
+    <div id="reuseCard" class="card reuse hidden"></div>
+    <div id="planCard" class="card plan hidden"></div>
+
+    <div id="answerWrap" class="answer-layout hidden">
+      <div class="answer-main">
+        <div class="card answer">
+          <div class="answer-head">
+            <span>Answer <span id="answerStatus" class="muted small" role="status"></span></span>
+            <span class="copy-answer-group">
+              <button id="copyAnswerBtn" class="copy-answer hidden" type="button" disabled>Copy answer</button>
+              <span id="copyAnswerStatus" class="muted small" role="status"></span>
+            </span>
+          </div>
+          <div id="answer" class="md"><span class="muted">Your answer will appear here after approval.</span></div>
+        </div>
+        <nav id="answerDetailLinks" class="answer-detail-links hidden" aria-label="Answer details">
+          <a href="#" data-answer-detail="trace">Trace</a>
+          <span aria-hidden="true">·</span>
+          <a href="#" data-answer-detail="sources">Sources &amp; citations</a>
+          <span aria-hidden="true">·</span>
+          <a href="#" data-answer-detail="metrics">Metrics</a>
+        </nav>
+        <div id="answerTools" class="answer-tools hidden" aria-label="Answer feedback">
+          <button id="feedbackAccept" class="feedback-icon" type="button" aria-label="Accept answer" title="Accept answer" aria-pressed="false" disabled>👍</button>
+          <button id="feedbackReject" class="feedback-icon" type="button" aria-label="Reject answer" title="Reject answer" aria-pressed="false" disabled>👎</button>
+          <span id="feedbackStatus" class="muted small">Feedback available when the answer is saved.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SEARCH -->
+  <section id="tab-search" class="tab">
+    <div class="card">
+      <div class="row gap">
+        <input id="sq" type="search" placeholder="Search passages… (identifiers like B1, BU_0002, INC-2026-0412 match exactly)">
+        <button id="sgo" class="primary">Search</button>
+      </div>
+      <div class="muted small">Find evidence inside indexed content. Use Browse files for folder, metadata, size, and file-age filters.</div>
+      <div class="row gap filters" id="sfilters"></div>
+    </div>
+    <div id="sresults"></div>
+  </section>
+
+  <!-- BROWSE -->
+  <section id="tab-browse" class="tab">
+    <div class="card row gap browse-search">
+      <input id="bquery" type="search" placeholder="Search file names, paths, summaries, tags, or identifiers…" aria-label="Filter Browse files">
+      <button id="bsearch" class="primary" type="button">Search</button>
+    </div>
+    <div class="card browse-tools">
+      <div class="pane-title">Quick filters</div>
+      <div id="bquick" class="chips">
+        <button type="button" class="chip click" data-bquick="old-source">Source not modified in 1+ year</button>
+        <button type="button" class="chip click" data-bquick="old-indexed">In KB for 1+ year</button>
+        <button type="button" class="chip click" data-bquick="recent-source">Modified in last 30 days</button>
+        <button type="button" class="chip click" data-bquick="review">Needs metadata review</button>
+        <button type="button" class="chip click" data-bquick="large">50 MB or larger</button>
+      </div>
+      <div class="row gap browse-age-filters">
+        <label class="small">Source modification age
+          <select id="bModifiedAge"><option value="">Any age</option><option value="365">1+ year</option><option value="730">2+ years</option><option value="1825">5+ years</option></select>
+        </label>
+        <label class="small">Time in KB
+          <select id="bIndexedAge"><option value="">Any age</option><option value="365">1+ year</option><option value="730">2+ years</option><option value="1825">5+ years</option></select>
+        </label>
+        <label class="small">Minimum size
+          <select id="bMinSize"><option value="">Any size</option><option value="10485760">10 MB</option><option value="52428800">50 MB</option><option value="104857600">100 MB</option></select>
+        </label>
+      </div>
+      <div class="muted small">Age is shown as source last-modified time and first-added-to-KB time; these can differ.</div>
+    </div>
+    <div class="browse">
+      <aside class="card tree-pane"><div class="pane-title">Folders</div><div id="tree"></div></aside>
+      <aside class="card facet-pane"><div class="pane-title">Facets <a href="#" id="clearFacets" class="small">clear</a></div><div id="facets"></div></aside>
+      <div class="list-pane"><div id="activeFilters" class="chips"></div><div id="blist"></div></div>
+    </div>
+  </section>
+
+  <!-- INDEX: metadata + files review space -->
+  <section id="tab-index" class="tab">
+    <div class="subnav" id="isub">
+      <button data-sub="overview" class="active">Overview</button>
+      <button data-sub="files">Files &amp; metadata</button>
+      <button data-sub="quality">Quality checks</button>
+      <button data-sub="identifiers">Identifiers</button>
+      <button data-sub="links">Links &amp; duplicates</button>
+      <button data-sub="taxonomy">Taxonomy</button>
+      <button data-sub="memory">Q&amp;A memory</button>
+    </div>
+    <div id="isub-overview" class="isub"></div>
+    <div id="isub-files" class="isub hidden">
+      <div class="card row gap">
+        <input id="rfilter" type="search" placeholder="Filter files (any column)…">
+        <select id="rrel"><option value="">All relevance</option><option>Y</option><option>N</option><option>Review</option></select>
+        <select id="rflag"><option value="">Any check</option></select>
+        <a class="button" href="/api/register.xlsx">Export xlsx</a>
+        <span id="rcount" class="muted"></span>
+      </div>
+      <div class="card table-wrap"><table id="rtable"></table></div>
+    </div>
+    <div id="isub-quality" class="isub hidden"></div>
+    <div id="isub-identifiers" class="isub hidden">
+      <div class="card row gap"><input id="idq" type="search" placeholder="Filter identifiers… (B1, BU_00, P-LOAN)"><span class="muted small">Identifiers are found by the code scanner (lexicon learnt from data + patterns) and link files together.</span></div>
+      <div class="card table-wrap"><table id="idtable" class="grid"></table></div>
+    </div>
+    <div id="isub-links" class="isub hidden"></div>
+    <div id="isub-taxonomy" class="isub hidden"></div>
+    <div id="isub-memory" class="isub hidden"></div>
+  </section>
+
+  <!-- USAGE -->
+  <section id="tab-usage" class="tab"><div id="usageBody"></div></section>
+
+  <!-- SCAN -->
+  <section id="tab-scan" class="tab">
+    <div class="card" id="odCard"><div class="pane-title" id="odTitle">Source</div><div id="odBody" class="small muted">Loading…</div></div>
+    <div class="grid2">
+      <div class="card">
+        <div class="pane-title">Scanner</div>
+        <div id="scanInfo" class="muted"></div>
+        <div class="scan-options">
+          <div class="scan-option">
+            <b>Rescan new / changed files</b>
+            <span class="small muted">Normal maintenance. Checks the source and processes new or changed files.</span>
+            <button data-scan-preview="incremental" data-scan-options="{}" class="primary">Review estimate</button>
+          </div>
+          <div class="scan-option">
+            <b>Re-tag all files</b>
+            <span class="small muted">Refresh metadata using already-extracted text; does not reread unchanged files.</span>
+            <button data-scan-preview="retag" data-scan-options='{"retag":true}'>Review estimate</button>
+          </div>
+          <div class="scan-option">
+            <b>Rebuild extraction + index</b>
+            <span class="small muted">Rereads eligible files, rebuilds sections and the index. Slowest option.</span>
+            <button data-scan-preview="reextract" data-scan-options='{"reextract":true,"retag":true}'>Review estimate</button>
+          </div>
+        </div>
+        <div class="scan-utilities">
+          <button id="sourceReconcileBtn" data-scan-reconcile type="button" title="Read-only comparison; does not hash files or change the database.">Reconcile source vs knowledge base</button>
+          <a class="button" href="/SCANNING_AND_TAGGING_INITIATIVE.md" target="_blank" rel="noopener">Scanning initiative (Markdown)</a>
+          <button data-scan='{"inventory_only":true}' title="Checks local files and estimates work; updates inventory rows but does not extract text, build the index or poll the remote source.">Inventory preflight only</button>
+          <a class="button" href="/api/scan/cleanup-report">Create cleanup report (.md)</a>
+        </div>
+        <div id="sourceReconcileResult" aria-live="polite"></div>
+        <div id="scanDecision" aria-live="polite"></div>
+        <details class="scan-method-help" open>
+          <summary>What each scan option does</summary>
+          <ul class="small">
+            <li><b>Reconcile source vs knowledge base:</b> a quick, read-only check of the configured local folder or DriveX mirror against saved paths, sizes, modified times, scan status and metadata review flags. It does not read file contents, calculate hashes, change the database, or contact SharePoint; run a scan or remote sync to resolve reported gaps.</li>
+            <li><b>Inventory preflight only:</b> checks files and estimates work, while updating inventory rows in the database. It does not extract, tag, or index content, and does not poll the remote source; use Reconcile when you need a read-only check.</li>
+            <li><b>Rescan new / changed files:</b> polls the connected remote source when enabled, then extracts and indexes only new or changed files.</li>
+            <li><b>Re-tag all files:</b> keeps extracted text, reruns metadata classification, and refreshes the index.</li>
+            <li><b>Rebuild extraction + index:</b> re-reads all files, rebuilds sections/chunks, re-tags, and rebuilds the index. Use after changing extraction settings; this is the slowest option.</li>
+            <li><b>Create cleanup report:</b> summarizes the latest scan's skipped, failed, truncated, or uncertain files; it does not start a scan.</li>
+          </ul>
+        </details>
+        <div class="muted small" style="margin-top:6px">Reports unreadable, skipped, truncated, weakly structured, or uncertain files with recommended cleanup actions and a Markdown structure template.</div>
+        <div class="progress"><div id="pbar"></div></div>
+        <div id="pmsg" class="muted small"></div>
+        <div id="scanFolderProgress"></div>
+        <details id="scanFileTimings" class="scan-file-timings hidden">
+          <summary>Per-file stage timings</summary>
+          <div id="scanFileTimingsBody"></div>
+        </details>
+        <pre id="plog" class="log"></pre>
+      </div>
+      <div class="card">
+        <div class="pane-title">Counts</div>
+        <div class="muted small">Metadata quality checks are on the Index tab.</div>
+        <div id="counts"></div>
+        <div class="scan-activity-panel">
+          <div class="pane-title">Live scan activity</div>
+          <div id="scanMethodNote" class="muted small">Methods and per-file outcomes will appear when a scan starts.</div>
+          <div id="scanLlmUsage" class="small"></div>
+          <div class="row gap scan-log-actions">
+            <a id="scanLogDownload" class="link hidden" href="#" download>Download current JSONL log</a>
+            <a class="link" href="/api/scan/file-timings.csv">Download stage timings CSV</a>
+          </div>
+          <div id="scanActivity" class="scan-activity-list" aria-live="polite"></div>
+          <details class="scan-log-history">
+            <summary>Recent scan log files</summary>
+            <div id="scanLogHistory" class="small muted"></div>
+          </details>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- GUIDE -->
+  <section id="tab-guide" class="tab">
+    <div id="guideContent" class="card md guide-content"><span class="muted">Loading the user guide…</span></div>
+  </section>
+</main>
+
+<div id="drawer" class="drawer hidden" role="dialog" aria-modal="true" aria-label="Details panel"><div class="drawer-inner"><button class="close" id="drawerClose" aria-label="Close details">✕</button><div id="drawerBody"></div></div></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

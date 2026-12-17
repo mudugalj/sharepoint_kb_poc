@@ -1,0 +1,12 @@
+[
+  {
+    "question": "Count report records by frequency",
+    "expected_columns": ["frequency"],
+    "expected_operation": "grouped_count"
+  },
+  {
+    "question": "List report IDs where frequency is quarterly",
+    "expected_columns": ["report_id", "frequency"],
+    "expected_operation": "filtered_select"
+  }
+]
