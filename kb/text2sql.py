@@ -14,6 +14,7 @@ import yaml
 from . import llm
 from .config import SETTINGS, has_api_key, resolve, source_root
 from .db import connect, now, session
+from .inventory import sha256
 
 MAX_RESULT_ROWS = 200
 QUERY_TIMEOUT_SECONDS = 3
@@ -298,7 +299,7 @@ def _selected_sources(file_ids: list[int]) -> list[dict]:
     try:
         marks = ",".join("?" for _ in ids)
         rows = [dict(row) for row in conn.execute(
-            f"SELECT id,path,name,ext,kb_relevant,status FROM files WHERE id IN ({marks}) "
+            f"SELECT id,path,name,ext,kb_relevant,status,content_hash FROM files WHERE id IN ({marks}) "
             "AND deleted=0 AND prepared_from IS NULL AND kb_relevant='Y' ORDER BY path",
             ids,
         )]
@@ -321,6 +322,21 @@ def _selected_sources(file_ids: list[int]) -> list[dict]:
             raise ValueError(
                 f"Structured SQL accepts files under the configured folder "
                 f"'{structured_folder_label()}' only: {row['path']}"
+            )
+        indexed_hash = row["content_hash"]
+        if not indexed_hash:
+            raise ValueError(
+                f"Structured source {row['path']} has no indexed content fingerprint; "
+                "Scan & Index the source before querying it."
+            )
+        try:
+            current_hash = sha256(path)
+        except OSError as error:
+            raise ValueError(f"Unable to verify structured source freshness: {row['path']}") from error
+        if current_hash != indexed_hash:
+            raise ValueError(
+                f"Structured source {row['path']} has changed since its last Scan & Index; "
+                "rescan the source before querying it."
             )
         row["absolute_path"] = path
     return rows

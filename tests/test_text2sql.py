@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import json
-import shutil
+import os
+import csv
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,6 +15,7 @@ import yaml
 
 from kb import config, text2sql
 from kb.db import connect, init_db
+from kb.inventory import sha256
 
 
 class Text2SQLTests(unittest.TestCase):
@@ -49,17 +51,23 @@ class Text2SQLTests(unittest.TestCase):
             stop_reason="end_turn",
         )
 
+    def _index_file(self, path: Path) -> int:
+        relative = path.relative_to(self.source_root).as_posix()
+        stat = path.stat()
+        with connect() as conn:
+            return conn.execute(
+                "INSERT INTO files(path,name,ext,size,mtime,content_hash,status,kb_relevant,first_seen) "
+                "VALUES (?,?,?,?,?,?,'Indexed','Y','2026-01-01')",
+                (relative, path.name, path.suffix.lower(), stat.st_size, stat.st_mtime, sha256(path)),
+            ).lastrowid
+
     def test_ask_sql_queries_selected_csv_without_sending_data_values_to_model(self):
         csv_path = self.structured_root / "lineage.csv"
         csv_path.write_text(
             "report,frequency,source_table\nR1,Quarterly,accounts\nR2,Monthly,loans\nR3,Quarterly,deposits\n",
             encoding="utf-8",
         )
-        with connect() as conn:
-            file_id = conn.execute(
-                "INSERT INTO files(path,name,ext,size,status,kb_relevant,first_seen) "
-                "VALUES ('queryable/lineage.csv','lineage.csv','.csv',100,'Indexed','Y','2026-01-01')"
-            ).lastrowid
+        file_id = self._index_file(csv_path)
 
         captured = {}
 
@@ -82,11 +90,7 @@ class Text2SQLTests(unittest.TestCase):
     def test_ask_sql_authorizer_rejects_unselected_tables(self):
         csv_path = self.structured_root / "lineage.csv"
         csv_path.write_text("report,frequency\nR1,Quarterly\n", encoding="utf-8")
-        with connect() as conn:
-            file_id = conn.execute(
-                "INSERT INTO files(path,name,ext,size,status,kb_relevant,first_seen) "
-                "VALUES ('queryable/lineage.csv','lineage.csv','.csv',100,'Indexed','Y','2026-01-01')"
-            ).lastrowid
+        file_id = self._index_file(csv_path)
 
         with patch.object(text2sql, "has_api_key", return_value=True), \
                 patch.object(text2sql.llm, "create", return_value=self._message("SELECT name FROM files")):
@@ -101,11 +105,7 @@ class Text2SQLTests(unittest.TestCase):
     def test_only_files_under_configured_folder_are_queryable(self):
         csv_path = self.source_root / "general.csv"
         csv_path.write_text("report,frequency\nR1,Monthly\n", encoding="utf-8")
-        with connect() as conn:
-            file_id = conn.execute(
-                "INSERT INTO files(path,name,ext,size,status,kb_relevant,first_seen) "
-                "VALUES ('general.csv','general.csv','.csv',100,'Indexed','Y','2026-01-01')"
-            ).lastrowid
+        file_id = self._index_file(csv_path)
 
         self.assertEqual(text2sql.structured_sources(), [])
         with patch.object(text2sql, "has_api_key", return_value=True):
@@ -121,11 +121,7 @@ class Text2SQLTests(unittest.TestCase):
         sheet.append(["R2", "Quarterly"])
         workbook.save(workbook_path)
         workbook.close()
-        with connect() as conn:
-            file_id = conn.execute(
-                "INSERT INTO files(path,name,ext,size,status,kb_relevant,first_seen) "
-                "VALUES ('queryable/lineage.xlsx','lineage.xlsx','.xlsx',100,'Indexed','Y','2026-01-01')"
-            ).lastrowid
+        file_id = self._index_file(workbook_path)
 
         with patch.object(text2sql, "has_api_key", return_value=True), \
                 patch.object(text2sql.llm, "create", return_value=self._message(
@@ -161,15 +157,8 @@ class Text2SQLTests(unittest.TestCase):
             }],
         }), encoding="utf-8")
         config.SETTINGS["structured_data"]["schema_file"] = str(schema_path)
-        with connect() as conn:
-            report_id = conn.execute(
-                "INSERT INTO files(path,name,ext,size,status,kb_relevant,first_seen) "
-                "VALUES ('queryable/reports.csv','reports.csv','.csv',100,'Indexed','Y','2026-01-01')"
-            ).lastrowid
-            product_id = conn.execute(
-                "INSERT INTO files(path,name,ext,size,status,kb_relevant,first_seen) "
-                "VALUES ('queryable/products.csv','products.csv','.csv',100,'Indexed','Y','2026-01-01')"
-            ).lastrowid
+        report_id = self._index_file(self.structured_root / "reports.csv")
+        product_id = self._index_file(self.structured_root / "products.csv")
 
         captured = {}
 
@@ -189,21 +178,41 @@ class Text2SQLTests(unittest.TestCase):
         self.assertIn("Synthetic report map", captured["prompt"])
         self.assertNotIn("Term loan", captured["prompt"])
 
-    def test_shipped_lineage_samples_use_configured_joins_and_are_marked_synthetic(self):
-        sample_root = Path(__file__).resolve().parents[1] / "sample_docs" / "structured_data"
+    def test_configured_lineage_fixture_is_self_contained_and_marked_synthetic(self):
+        sample_rows = {
+            "mas610_report_catalog.csv": {
+                "report_code": "MAS610_B1", "report_name": "Synthetic report",
+                "report_cell": "B1-C08", "reporting_frequency": "Quarterly",
+                "product_code": "SYN-TERM-LOAN", "counterparty_group": "CORPORATE",
+                "country_code": "SG", "synthetic_status": "synthetic",
+            },
+            "product_counterparty_dimensions.csv": {
+                "product_code": "SYN-TERM-LOAN", "product_name": "Term loan",
+                "product_family": "Loan", "product_category": "Term",
+                "counterparty_group": "CORPORATE", "counterparty_segment": "Business",
+                "country_code": "SG", "country_name": "Singapore", "currency_code": "SGD",
+                "synthetic_status": "synthetic",
+            },
+            "mas610_lineage_etl.csv": {
+                "lineage_id": "SYN-LINEAGE-1", "report_code": "MAS610_B1",
+                "report_cell": "B1-C08", "product_code": "SYN-TERM-LOAN",
+                "step_order": "1", "step_name": "Filter active accounts",
+                "source_system": "Synthetic source", "input_table": "accounts",
+                "input_column": "status", "source_filter": "status = active",
+                "join_rule": "synthetic product key", "transformation": "Filter active accounts",
+                "target_table": "report_output", "target_column": "B1-C08",
+                "aggregation": "", "synthetic_status": "synthetic",
+            },
+        }
+        configured = {item["file"]: item for item in text2sql._schema_config()["datasets"]}
         selected_ids = []
-        for name in (
-            "mas610_report_catalog.csv",
-            "product_counterparty_dimensions.csv",
-            "mas610_lineage_etl.csv",
-        ):
-            shutil.copyfile(sample_root / name, self.structured_root / name)
-            with connect() as conn:
-                selected_ids.append(conn.execute(
-                    "INSERT INTO files(path,name,ext,size,status,kb_relevant,first_seen) "
-                    "VALUES (?,?,'.csv',100,'Indexed','Y','2026-01-01')",
-                    (f"queryable/{name}", name),
-                ).lastrowid)
+        for name, row in sample_rows.items():
+            path = self.structured_root / name
+            with path.open("w", encoding="utf-8", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=list(configured[name]["columns"]))
+                writer.writeheader()
+                writer.writerow(row)
+            selected_ids.append(self._index_file(path))
 
         captured = {}
 
@@ -230,6 +239,22 @@ class Text2SQLTests(unittest.TestCase):
         self.assertIn("report_lineage_etl.product_code = product_counterparty.product_code", captured["prompt"])
         self.assertNotIn("Term loan", captured["prompt"])
         self.assertNotIn("100000", captured["prompt"])
+
+    def test_changed_source_is_rejected_even_if_size_and_mtime_are_unchanged(self):
+        csv_path = self.structured_root / "lineage.csv"
+        csv_path.write_text("report,frequency\nR1,Monthly\n", encoding="utf-8")
+        file_id = self._index_file(csv_path)
+        original_stat = csv_path.stat()
+        csv_path.write_text("report,frequency\nR1,January\n", encoding="utf-8")
+        self.assertEqual(csv_path.stat().st_size, original_stat.st_size)
+        os.utime(csv_path, ns=(original_stat.st_atime_ns, original_stat.st_mtime_ns))
+
+        with patch.object(text2sql, "has_api_key", return_value=True), \
+                patch.object(text2sql.llm, "create") as model_call:
+            with self.assertRaisesRegex(ValueError, "changed since its last Scan & Index"):
+                text2sql.query_files("Count reports", [file_id])
+
+        model_call.assert_not_called()
 
 
 if __name__ == "__main__":

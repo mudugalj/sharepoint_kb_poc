@@ -474,7 +474,7 @@ function renderReuse(r, question) {
 async function useSaved(r, question) {
   setAskBusy(true);
   try {
-    const res = await api("/api/reuse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ qa_id: r.qa_id, question, method: r.method, score: r.score }) });
+    const res = await api("/api/reuse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ qa_id: r.qa_id, question, method: r.method, score: r.score, structured_file_ids: selectedStructuredFileIds() }) });
     $("#reuseCard").classList.add("hidden"); $("#planCard").classList.add("hidden");
     approvedPlan = { understood_question: res.approved_question || question, identifiers: [], domains: [], doc_types: [], projects: [], candidate_files: [] };
     traceItems = [

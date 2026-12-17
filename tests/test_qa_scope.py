@@ -7,7 +7,10 @@ from unittest.mock import Mock, patch
 
 from fastapi import HTTPException
 from kb import config
-from kb.qa import assemble_cited_answer, context_relevance, enrich, plan_events, question_suggestions, sanitize_plan, source_entry
+from kb.qa import (
+    assemble_cited_answer, context_relevance, enrich, plan_events, question_suggestions,
+    reuse, sanitize_plan, similar_answers, source_entry,
+)
 
 _IMPORT_DB = tempfile.TemporaryDirectory(prefix="kb_scope_import_")
 config.SETTINGS["db_path"] = str(Path(_IMPORT_DB.name) / "scope.sqlite")
@@ -98,6 +101,43 @@ class QAScopeTests(unittest.TestCase):
         self.assertEqual(suggestions["questions"][0]["uses"], 2)
         self.assertEqual(suggestions["faq_matches"], [])
 
+    def test_structured_sql_answers_are_not_suggested_for_reuse(self):
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.execute(
+            "CREATE TABLE qa_log (id INTEGER, ts TEXT, question TEXT, approved_question TEXT, plan TEXT, "
+            "answer_json TEXT, feedback TEXT, reused_from INTEGER)"
+        )
+        conn.executemany("INSERT INTO qa_log VALUES (?,?,?,?,?,?,?,?)", [
+            (1, "now", "How many rows are in B1?", "How many rows are in B1?", "{}", '{"sources":[]}', "like", None),
+            (2, "now", "How many rows are in B1?", "How many rows are in B1?",
+             '{"structured_file_ids":[7]}',
+             '{"sources":[{"source_kind":"structured_sql"}]}', "like", None),
+        ])
+
+        with patch("kb.qa.ident.detect_in_query", return_value=[]):
+            suggestions = similar_answers(conn, "How many rows are in B1?", [])
+
+        self.assertEqual([item["qa_id"] for item in suggestions], [1])
+
+    def test_structured_sql_answer_cannot_be_manually_reused(self):
+        conn = Mock()
+        conn.execute.return_value.fetchone.return_value = {
+            "plan": '{"structured_file_ids":[7]}',
+            "answer_json": '{"sources":[{"source_kind":"structured_sql"}]}',
+        }
+        with patch("kb.qa.connect", return_value=conn):
+            with self.assertRaisesRegex(ValueError, "cannot be reused"):
+                reuse(7, "Count rows")
+
+    def test_reuse_api_forwards_selected_structured_file_ids(self):
+        with patch.object(server.qa, "reuse", side_effect=ValueError("selected sources require a fresh answer")) as reuse_call:
+            with self.assertRaises(HTTPException) as raised:
+                server.api_reuse({"qa_id": 7, "question": "Count rows", "structured_file_ids": [41]})
+
+        self.assertEqual(raised.exception.status_code, 400)
+        reuse_call.assert_called_once_with(7, "Count rows", "", None, [41])
+
     def test_empty_question_does_not_show_a_recent_or_popular_list(self):
         conn = sqlite3.connect(":memory:")
         conn.row_factory = sqlite3.Row
@@ -185,6 +225,31 @@ class QAScopeTests(unittest.TestCase):
         self.assertIn("No matching files", plan["scope_note"])
         self.assertFalse(any(event["event"] in {"error", "notice"} for event in events))
         model_stream.assert_not_called()
+        conn.close.assert_called_once()
+
+    def test_selected_structured_sources_skip_saved_answer_reuse(self):
+        conn = Mock()
+        source = {
+            "id": 41, "path": "structured_data/reports.csv", "name": "reports.csv",
+            "ext": ".csv", "size": 20, "primary_domain": "Structured data",
+            "doc_type": "Structured table",
+        }
+        with (
+            patch("kb.qa.connect", return_value=conn),
+            patch("kb.qa.ident.detect_in_query", return_value=[]),
+            patch("kb.qa.similar_answers") as answer_memory,
+            patch("kb.qa.candidates", return_value=[]),
+            patch("kb.text2sql.structured_sources", return_value=[source]),
+            patch("kb.qa.has_api_key", return_value=False),
+            patch("kb.qa.rule_plan", return_value={"candidate_files": [], "in_scope": True}),
+            patch("kb.qa.enrich", side_effect=lambda plan, *_: plan),
+        ):
+            events = list(plan_events("Count reports", structured_file_ids=[41]))
+
+        plan = next(event["data"] for event in events if event["event"] == "plan")
+        self.assertEqual(plan["structured_file_ids"], [41])
+        self.assertFalse(any(event["event"] == "reuse" for event in events))
+        answer_memory.assert_not_called()
         conn.close.assert_called_once()
 
     def test_metadata_only_matches_do_not_trigger_a_model_request(self):

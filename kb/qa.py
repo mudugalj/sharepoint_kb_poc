@@ -173,14 +173,33 @@ def _signature(q: str, ids: list[str]) -> tuple[set[str], set[str]]:
     return _stems(text) | nids, nids
 
 
+def _answer_uses_structured_sql(answer: dict) -> bool:
+    for key in ("sources", "consulted"):
+        sources = answer.get(key, [])
+        if isinstance(sources, list) and any(
+            isinstance(source, dict) and source.get("source_kind") == "structured_sql"
+            for source in sources
+        ):
+            return True
+    return False
+
+
 def similar_answers(conn, question: str, ids: list[str], limit: int = 3) -> list[dict]:
     """Shortlist liked answers whose question looks the same. Identifiers are a hard gate:
     a different report/form/rule code (B1 vs B2, BU_0001 vs BU_0002) is never the same question,
     however similar the wording. Claude then judges semantic equivalence in the plan step."""
     qs, qids = _signature(question, ids)
     out = []
-    for r in conn.execute("SELECT id, ts, question, approved_question FROM qa_log "
+    for r in conn.execute("SELECT id, ts, question, approved_question, plan, answer_json FROM qa_log "
                           "WHERE feedback='like' AND answer_json IS NOT NULL AND reused_from IS NULL ORDER BY id DESC LIMIT 500").fetchall():
+        try:
+            prior_plan = json.loads(r["plan"] or "{}")
+            prior_answer = json.loads(r["answer_json"] or "{}")
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if (isinstance(prior_plan, dict) and prior_plan.get("structured_file_ids")) \
+                or not isinstance(prior_answer, dict) or _answer_uses_structured_sql(prior_answer):
+            continue
         best = 0.0
         for text in {r["question"] or "", r["approved_question"] or ""} - {""}:
             rs, rids = _signature(text, ident.detect_in_query(conn, text))
@@ -334,7 +353,7 @@ def plan_events(question: str, previous: dict | None = None, feedback: str = "",
                 selected_structured_sources.append(available[file_id])
         ids = ident.detect_in_query(conn, question)
         yield _sse("step", {"label": "Scanned the question for exact identifiers", "detail": ", ".join(ids) or "none found"})
-        sims = [] if skip_reuse else similar_answers(conn, question, ids)
+        sims = [] if skip_reuse or selected_structured_sources else similar_answers(conn, question, ids)
         if sims:
             yield _sse("step", {"label": "Checked answer memory", "detail": f"{len(sims)} liked answer(s) to similar questions"})
             if sims[0]["score"] >= float((SETTINGS.get("answers") or {}).get("reuse_instant_score", 0.75)):
@@ -1014,12 +1033,23 @@ def source_entry(n: int, c: dict, cited: list[str]) -> dict:
 
 # ------------------------------------------------------------------ reuse + feedback
 
-def reuse(qa_id: int, question: str, method: str = "", score: float | None = None) -> dict:
+def reuse(qa_id: int, question: str, method: str = "", score: float | None = None,
+          structured_file_ids: list[int] | None = None) -> dict:
+    if structured_file_ids:
+        raise ValueError("Saved answers cannot be reused when structured sources are selected; answer with current data.")
     conn = connect()
     try:
         r = conn.execute("SELECT * FROM qa_log WHERE id=? AND feedback='like' AND answer_json IS NOT NULL", (qa_id,)).fetchone()
         if not r:
             raise ValueError("that answer is not available for reuse")
+        try:
+            stored_plan = json.loads(r["plan"] or "{}")
+            stored_answer = json.loads(r["answer_json"] or "{}")
+        except (json.JSONDecodeError, TypeError) as error:
+            raise ValueError("that saved answer is incomplete and cannot be reused") from error
+        if (isinstance(stored_plan, dict) and stored_plan.get("structured_file_ids")) \
+                or not isinstance(stored_answer, dict) or _answer_uses_structured_sql(stored_answer):
+            raise ValueError("Answers generated from structured SQL cannot be reused; run a fresh selected-source query.")
         zero_usage = _question_usage({})
         cur = conn.execute("INSERT INTO qa_log(ts,question,plan,approved_question,answer,sources,answer_json,metrics_json,identifiers,"
                            "tokens_in,tokens_out,cost_usd,model,reused_from,usage_json) VALUES (?,?,?,?,?,?,?,?,?,0,0,0,?,?,?)",

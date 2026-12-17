@@ -614,7 +614,13 @@ def api_quality_files(flag: str):
 @app.post("/api/reuse")
 def api_reuse(body: dict = Body(...)):
     try:
-        return qa.reuse(int(body["qa_id"]), body.get("question", ""), body.get("method", ""), body.get("score"))
+        structured_file_ids = body.get("structured_file_ids")
+        if structured_file_ids is not None and not isinstance(structured_file_ids, list):
+            raise ValueError("structured_file_ids must be an array")
+        return qa.reuse(
+            int(body["qa_id"]), body.get("question", ""), body.get("method", ""),
+            body.get("score"), structured_file_ids,
+        )
     except ValueError as e:
         raise HTTPException(400, str(e))
 

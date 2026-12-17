@@ -11,7 +11,7 @@ The user can open:
 - **Metrics:** answer-quality proxies, optional judge result and delivery measurements;
 - **Accept / reject:** durable human feedback, with an optional note on rejection.
 
-Liked complete answers may be offered for reuse when a later question appears equivalent. Disliked answers are not reused. Rewriting after rejection creates a new plan and still requires approval.
+Liked complete passage-based answers may be offered for reuse when a later question appears equivalent. Structured-SQL answers are not offered for saved-answer reuse. Selecting structured files skips saved-answer reuse and runs the SQL query against the current files before any exact answer-cache lookup. Disliked answers are not reused. Rewriting after rejection creates a new plan and still requires approval.
 
 ## Metrics are signals, not measured accuracy
 

@@ -60,10 +60,21 @@ def walk(root: Path, onerror: Callable[[OSError], None] | None = None):
 
 def run_inventory(conn, root: Path, progress=None) -> dict:
     """Upsert one row per file. Returns ids of new/changed files and counts."""
+    root = Path(root)
+    if not root.is_dir():
+        raise FileNotFoundError(f"Source root is missing or unavailable: {root}")
     seen, changed, new = set(), [], 0
     existing = {r["path"]: dict(r) for r in conn.execute(
         "SELECT id, path, size, mtime, content_hash, status FROM files WHERE prepared_from IS NULL")}
-    files = list(walk(root))
+    walk_errors: list[OSError] = []
+    files = list(walk(root, onerror=walk_errors.append))
+    if walk_errors:
+        first_error = walk_errors[0]
+        location = f" at {first_error.filename}" if first_error.filename else ""
+        additional = f" (+{len(walk_errors) - 1} more traversal errors)" if len(walk_errors) > 1 else ""
+        raise OSError(
+            f"Source traversal was incomplete{location}{additional}; refusing to mark unseen files as deleted."
+        ) from first_error
     if progress is not None and hasattr(progress, "set_items"):
         progress.set_items([path.relative_to(root).as_posix() for path in files])
     elif progress is not None and hasattr(progress, "state"):
